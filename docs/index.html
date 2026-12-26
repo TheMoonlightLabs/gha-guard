@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>gha-guard — GitHub Actions Security & CI-Perf Linter</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #182032;
+      --border: #253047;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --critical: #ef4444;
+      --high: #f97316;
+      --medium: #eab308;
+      --low: #3b82f6;
+      --ok: #22c55e;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: var(--panel);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand h1 { margin: 0; font-size: 1.25rem; letter-spacing: -0.02em; }
+    .badge {
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+    .badge.live { border-color: rgba(34,197,94,0.4); color: var(--ok); }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button, select {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    button:hover, select:hover { border-color: var(--accent); }
+    button.primary {
+      background: var(--accent);
+      color: #06131f;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px 24px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .card-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: var(--panel-2);
+    }
+    .card-header h2 { margin: 0; font-size: 0.95rem; font-weight: 600; }
+    textarea {
+      width: 100%;
+      min-height: 480px;
+      background: #090d14;
+      color: #dbe7ff;
+      border: none;
+      padding: 16px;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      line-height: 1.55;
+      resize: vertical;
+      outline: none;
+    }
+    .score-bar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .grade-box {
+      width: 56px;
+      height: 56px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.75rem;
+      font-weight: 800;
+      font-family: var(--mono);
+      background: var(--panel-2);
+      border: 2px solid var(--border);
+    }
+    .stats { display: flex; gap: 10px; flex-wrap: wrap; }
+    .stat {
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      font-family: var(--mono);
+    }
+    .findings {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 540px;
+      overflow-y: auto;
+    }
+    .finding {
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 8px;
+      padding: 12px 14px;
+      background: var(--panel-2);
+    }
+    .finding.critical { border-left-color: var(--critical); }
+    .finding.high { border-left-color: var(--high); }
+    .finding.medium { border-left-color: var(--medium); }
+    .finding.low { border-left-color: var(--low); }
+    .finding-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    .pill.critical { background: rgba(239,68,68,0.18); color: #fca5a5; }
+    .pill.high { background: rgba(249,115,22,0.18); color: #fdba74; }
+    .pill.medium { background: rgba(234,179,8,0.18); color: #fde047; }
+    .pill.low { background: rgba(59,130,246,0.18); color: #93c5fd; }
+    .snippet {
+      margin: 8px 0;
+      padding: 8px 10px;
+      background: #090d14;
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      overflow-x: auto;
+    }
+    .remediation { font-size: 0.84rem; color: var(--muted); margin-top: 6px; }
+    .empty {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--ok);
+      font-weight: 600;
+    }
+    .api-bar {
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+    .api-bar input {
+      background: #090d14;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 4px 8px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      width: 300px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>🛡️ gha-guard</h1>
+      <span class="badge">GitHub Actions Security &amp; Perf Linter</span>
+      <span id="worker-status" class="badge">Checking API...</span>
+    </div>
+    <div class="controls">
+      <select id="preset-select">
+        <option value="pwn">Preset: Vulnerable (Pwn-Request + Injection)</option>
+        <option value="unpinned">Preset: Supply-Chain &amp; CI-Perf Issues</option>
+        <option value="hardened">Preset: Hardened Best-Practice</option>
+      </select>
+      <button class="primary" id="btn-analyze">Analyze Workflow</button>
+      <button id="btn-sarif">Copy SARIF 2.1.0</button>
+      <button id="btn-md">Copy Markdown</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="card-header">
+        <h2>Workflow YAML (.github/workflows/ci.yml)</h2>
+        <span class="badge" id="line-count">0 lines</span>
+      </div>
+      <textarea id="yaml-input" spellcheck="false"></textarea>
+      <div class="api-bar">
+        <label>Live Worker API: <input id="api-url" value="https://devon-gha-guard.moonlightlabs.workers.dev" /></label>
+        <span id="latency-badge">mode: worker</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Audit Report</h2>
+        <span class="badge" id="meta-badge">Ready</span>
+      </div>
+      <div class="score-bar">
+        <div class="grade-box" id="grade-box">—</div>
+        <div>
+          <div style="font-size:1.1rem;font-weight:700;" id="score-text">Score: — / 100</div>
+          <div class="stats" id="stats-row"></div>
+        </div>
+      </div>
+      <div class="findings" id="findings-list">
+        <div style="color:var(--muted);text-align:center;padding:32px;">Click "Analyze Workflow" to scan.</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const PRESETS = {
+      pwn: `name: PR Auto-Label & Test
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+
+permissions: write-all
+
+jobs:
+  triage:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ github.event.pull_request.head.sha }}
+      - name: Greet PR author
+        run: |
+          echo "Checking PR: \${{ github.event.pull_request.title }}"
+          echo "Using token: \${{ secrets.DEPLOY_TOKEN }}"
+`,
+      unpinned: `name: Build and Deploy
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@main
+        with:
+          node-version: 22
+      - run: npm test
+`,
+      hardened: `name: Hardened CI
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@39370e3970a6d050c480ffad7ff0ed4d3fdee5af
+        with:
+          node-version: 22
+      - name: Run tests
+        run: npm test
+`
+    };
+
+    const yamlInput = document.getElementById('yaml-input');
+    const apiUrlInput = document.getElementById('api-url');
+    const presetSelect = document.getElementById('preset-select');
+    const workerStatus = document.getElementById('worker-status');
+    const latencyBadge = document.getElementById('latency-badge');
+    const findingsList = document.getElementById('findings-list');
+    const gradeBox = document.getElementById('grade-box');
+    const scoreText = document.getElementById('score-text');
+    const statsRow = document.getElementById('stats-row');
+    const metaBadge = document.getElementById('meta-badge');
+    const lineCount = document.getElementById('line-count');
+
+    let lastReport = null;
+
+    function updateLineCount() {
+      const n = yamlInput.value.split('\n').length;
+      lineCount.textContent = `${n} lines`;
+    }
+
+    async function checkHealth() {
+      const base = apiUrlInput.value.replace(/\/+$/, '');
+      try {
+        const res = await fetch(`${base}/health`);
+        if (res.ok) {
+          const data = await res.json();
+          workerStatus.textContent = `API Live (${data.rules_count || 8} rules)`;
+          workerStatus.classList.add('live');
+          return true;
+        }
+      } catch (_) {}
+      workerStatus.textContent = 'API Offline';
+      workerStatus.classList.remove('live');
+      return false;
+    }
+
+    async function runAnalyze(format = 'json') {
+      const base = apiUrlInput.value.replace(/\/+$/, '');
+      const t0 = performance.now();
+      const res = await fetch(`${base}/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          yaml: yamlInput.value,
+          filename: '.github/workflows/ci.yml',
+          format
+        })
+      });
+      const ms = Math.round(performance.now() - t0);
+      latencyBadge.textContent = `worker: ${ms}ms`;
+      if (!res.ok) {
+        const err = await res.text();
+        throw new Error(`HTTP ${res.status}: ${err}`);
+      }
+      return format === 'markdown' ? res.text() : res.json();
+    }
+
+    function renderReport(report) {
+      lastReport = report;
+      gradeBox.textContent = report.grade;
+      const gradeColors = { A: '#22c55e', B: '#84cc16', C: '#eab308', D: '#f97316', F: '#ef4444' };
+      gradeBox.style.borderColor = gradeColors[report.grade] || '#253047';
+      gradeBox.style.color = gradeColors[report.grade] || '#e6edf7';
+      scoreText.textContent = `Score: ${report.score} / 100`;
+      metaBadge.textContent = `${report.meta.jobCount} jobs · ${report.meta.stepCount} steps`;
+
+      const s = report.summary;
+      statsRow.innerHTML = `
+        <span class="stat" style="color:#fca5a5">Critical: ${s.critical}</span>
+        <span class="stat" style="color:#fdba74">High: ${s.high}</span>
+        <span class="stat" style="color:#fde047">Medium: ${s.medium}</span>
+        <span class="stat" style="color:#93c5fd">Low: ${s.low}</span>
+      `;
+
+      if (!report.findings.length) {
+        findingsList.innerHTML = `<div class="empty">✅ No security or performance issues detected!</div>`;
+        return;
+      }
+
+      findingsList.innerHTML = report.findings.map(f => `
+        <div class="finding ${f.severity}">
+          <div class="finding-top">
+            <div>
+              <span class="pill ${f.severity}">${f.severity}</span>
+              <strong style="margin-left:6px;font-family:var(--mono)">${f.ruleId}</strong>
+              <span style="margin-left:6px;">${escapeHtml(f.message)}</span>
+            </div>
+            <span class="badge">line ${f.line}${f.job ? ' · ' + escapeHtml(f.job) : ''}</span>
+          </div>
+          ${f.snippet ? `<div class="snippet">${escapeHtml(f.snippet)}</div>` : ''}
+          <div class="remediation"><strong>Fix:</strong> ${escapeHtml(f.remediation)}</div>
+        </div>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    document.getElementById('btn-analyze').addEventListener('click', async () => {
+      try {
+        const report = await runAnalyze('json');
+        renderReport(report);
+      } catch (e) {
+        findingsList.innerHTML = `<div style="color:#fca5a5;padding:16px;">Error: ${escapeHtml(e.message)}</div>`;
+      }
+    });
+
+    document.getElementById('btn-sarif').addEventListener('click', async () => {
+      try {
+        const sarif = await runAnalyze('sarif');
+        await navigator.clipboard.writeText(JSON.stringify(sarif, null, 2));
+        alert('SARIF 2.1.0 copied to clipboard!');
+      } catch (e) { alert(e.message); }
+    });
+
+    document.getElementById('btn-md').addEventListener('click', async () => {
+      try {
+        const md = await runAnalyze('markdown');
+        await navigator.clipboard.writeText(md);
+        alert('Markdown report copied to clipboard!');
+      } catch (e) { alert(e.message); }
+    });
+
+    presetSelect.addEventListener('change', () => {
+      yamlInput.value = PRESETS[presetSelect.value];
+      updateLineCount();
+      document.getElementById('btn-analyze').click();
+    });
+
+    yamlInput.addEventListener('input', updateLineCount);
+
+    // Init
+    yamlInput.value = PRESETS.pwn;
+    updateLineCount();
+    checkHealth().then(ok => { if (ok) document.getElementById('btn-analyze').click(); });
+  </script>
+</body>
+</html>
