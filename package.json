@@ -1,0 +1,22 @@
+{
+  "name": "gha-guard",
+  "version": "1.0.0",
+  "description": "GitHub Actions security & CI-performance linter (pwn-request, script injection, unpinned SHAs, SARIF 2.1.0)",
+  "type": "module",
+  "bin": {
+    "gha-guard": "./src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint": "node src/cli.js"
+  },
+  "keywords": [
+    "github-actions",
+    "security",
+    "linter",
+    "sarif",
+    "ci-cd",
+    "supply-chain"
+  ],
+  "license": "MIT"
+}
