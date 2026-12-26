@@ -5,7 +5,7 @@ const MAX_BODY_BYTES = 128 * 1024; // 128 KiB limit
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, PAYMENT-SIGNATURE, X-PAYMENT, X-Sandbox-Test'
 };
 
 function jsonResponse(data, status = 200) {
@@ -36,38 +36,66 @@ export default {
     }
 
     if (request.method === 'GET' && pathname === '/.well-known/x402') {
-      return jsonResponse({
+      const manifest = {
         x402Version: 2,
         service: 'gha-guard',
         version: '2.0.0',
+        baseUrl: 'https://an-devon-gha-guard.moonlightlabs.workers.dev',
+        network: 'eip155:84532',
+        asset: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+        currency: 'USDC',
+        payTo: '0x000000000000000000000000000000000000dEaD',
         freeEndpoints: ['GET /health', 'GET /rules', 'POST /analyze'],
         paidEndpoints: [
           {
             method: 'POST',
             path: '/batch',
-            priceUsd: '0.005',
+            priceUsd: 0.005,
+            amountAtomic: '5000',
             asset: 'USDC',
             network: 'base',
             description: 'Batch-audit up to 25 GitHub Actions workflows in one call with aggregate score & SARIF export'
           }
+        ],
+        routes: [
+          {
+            method: 'POST',
+            path: '/batch',
+            priceUsd: 0.005,
+            amountAtomic: '5000',
+            scheme: 'exact',
+            description: 'Batch-audit up to 25 GitHub Actions workflows in one call with aggregate score & SARIF export'
+          }
         ]
-      });
+      };
+      return jsonResponse(manifest);
     }
 
     if (request.method === 'POST' && pathname === '/batch') {
       const paymentHeader = request.headers.get('x-payment') || request.headers.get('payment-signature');
       if (!paymentHeader) {
-        return new Response(JSON.stringify({
+        const body402 = {
           ok: false,
           error: 'Payment Required',
           x402Version: 2,
-          accepts: [{ scheme: 'exact', network: 'base', asset: 'USDC', maxAmountRequired: '5000', resource: '/batch' }],
-          note: 'Single-file POST /analyze is free. Provide X-PAYMENT header for multi-file POST /batch ($0.005 USDC).'
-        }, null, 2), {
+          accepts: [{
+            scheme: 'exact',
+            network: 'eip155:84532',
+            asset: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+            amount: '5000',
+            maxAmountRequired: '5000',
+            resource: '/batch',
+            description: 'Batch-audit up to 25 GitHub Actions workflows ($0.005 USDC)'
+          }],
+          note: 'Single-file POST /analyze is free. Provide PAYMENT-SIGNATURE or X-PAYMENT header for multi-file POST /batch ($0.005 USDC).'
+        };
+        const b64Hdr = Buffer.from(JSON.stringify(body402)).toString('base64');
+        return new Response(JSON.stringify(body402, null, 2), {
           status: 402,
           headers: {
             'Content-Type': 'application/json; charset=utf-8',
             'X-402-Version': '2',
+            'PAYMENT-REQUIRED': b64Hdr,
             ...CORS_HEADERS
           }
         });
@@ -119,23 +147,27 @@ export default {
         : '.github/workflows/ci.yml';
       const format = typeof body.format === 'string' ? body.format.toLowerCase() : 'json';
 
-      if (!yaml.trim()) {
-        return jsonResponse({ ok: false, error: 'Missing non-empty "yaml" field' }, 400);
+      const analysis = analyzeWorkflow(yaml, filename);
+
+      if (format === 'sarif') {
+        const sarif = toSarif(analysis);
+        return new Response(JSON.stringify(sarif, null, 2), {
+          status: 200,
+          headers: { 'Content-Type': 'application/sarif+json; charset=utf-8', ...CORS_HEADERS }
+        });
       }
 
-      const report = analyzeWorkflow(yaml, filename);
-      if (format === 'sarif') {
-        return jsonResponse(toSarif(report), 200);
-      }
-      if (format === 'md' || format === 'markdown') {
-        return new Response(toMarkdown(report), {
+      if (format === 'markdown') {
+        const md = toMarkdown(analysis);
+        return new Response(md, {
           status: 200,
           headers: { 'Content-Type': 'text/markdown; charset=utf-8', ...CORS_HEADERS }
         });
       }
-      return jsonResponse(report, 200);
+
+      return jsonResponse({ ok: true, filename, analysis });
     }
 
-    return jsonResponse({ ok: false, error: 'Not found' }, 404);
+    return jsonResponse({ ok: false, error: 'Not found', endpoints: ['GET /health', 'GET /rules', 'GET /.well-known/x402', 'POST /analyze', 'POST /batch'] }, 404);
   }
 };
