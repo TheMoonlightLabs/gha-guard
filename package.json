@@ -3,6 +3,15 @@
   "version": "1.0.0",
   "description": "GitHub Actions security & CI-performance linter (pwn-request, script injection, unpinned SHAs, SARIF 2.1.0)",
   "type": "module",
+  "repository": "https://github.com/TheMoonlightLabs/gha-guard",
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "src/",
+    "worker/",
+    "README.md"
+  ],
   "bin": {
     "gha-guard": "./src/cli.js"
   },
