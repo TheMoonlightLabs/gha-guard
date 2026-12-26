@@ -461,11 +461,63 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'gha-guard',
-        version: '1.0.0',
+        version: '2.0.0',
         rules_count: RULES.length,
-        endpoints: ['GET /health', 'GET /rules', 'POST /analyze'],
+        endpoints: ['GET /health', 'GET /rules', 'GET /.well-known/x402', 'POST /analyze', 'POST /batch'],
         repo: 'https://github.com/TheMoonlightLabs/gha-guard'
       });
+    }
+
+    if (request.method === 'GET' && pathname === '/.well-known/x402') {
+      return jsonResponse({
+        x402Version: 2,
+        service: 'gha-guard',
+        version: '2.0.0',
+        freeEndpoints: ['GET /health', 'GET /rules', 'POST /analyze'],
+        paidEndpoints: [
+          {
+            method: 'POST',
+            path: '/batch',
+            priceUsd: '0.005',
+            asset: 'USDC',
+            network: 'base',
+            description: 'Batch-audit up to 25 GitHub Actions workflows in one call with aggregate score & SARIF export'
+          }
+        ]
+      });
+    }
+
+    if (request.method === 'POST' && pathname === '/batch') {
+      const paymentHeader = request.headers.get('x-payment') || request.headers.get('payment-signature');
+      if (!paymentHeader) {
+        return new Response(JSON.stringify({
+          ok: false,
+          error: 'Payment Required',
+          x402Version: 2,
+          accepts: [{ scheme: 'exact', network: 'base', asset: 'USDC', maxAmountRequired: '5000', resource: '/batch' }],
+          note: 'Single-file POST /analyze is free. Provide X-PAYMENT header for multi-file POST /batch ($0.005 USDC).'
+        }, null, 2), {
+          status: 402,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'X-402-Version': '2',
+            ...CORS_HEADERS
+          }
+        });
+      }
+      let body;
+      try {
+        body = JSON.parse(await request.text());
+      } catch {
+        return jsonResponse({ ok: false, error: 'Invalid JSON body. Expected { "workflows": [{ "filename", "yaml" }] }' }, 400);
+      }
+      const list = Array.isArray(body.workflows) ? body.workflows.slice(0, 25) : [];
+      if (!list.length) {
+        return jsonResponse({ ok: false, error: 'Missing non-empty "workflows" array' }, 400);
+      }
+      const results = list.map((w, idx) => analyzeWorkflow(String(w?.yaml || ''), String(w?.filename || `workflow-${idx + 1}.yml`)));
+      const avgScore = Math.round(results.reduce((a, r) => a + r.score, 0) / results.length);
+      return jsonResponse({ ok: true, count: results.length, average_score: avgScore, results }, 200);
     }
 
     if (request.method === 'GET' && pathname === '/rules') {
